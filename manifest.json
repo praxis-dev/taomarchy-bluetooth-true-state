@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "praxis-dev.bluetooth-true-state",
+  "name": "Bluetooth true state",
+  "version": "1.0.0",
+  "author": "Igor Chesnokov",
+  "license": "MIT",
+  "description": "Keeps the Bluetooth switch and bar icon in step with the adapter when the shell missed its power-on, as happens after a wake from sleep.",
+  "kinds": [
+    "service"
+  ],
+  "entryPoints": {
+    "service": "Service.qml"
+  }
+}
