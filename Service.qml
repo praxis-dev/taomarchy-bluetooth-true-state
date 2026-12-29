@@ -24,6 +24,10 @@ Item {
   // the state with another command.
   property bool dryRun: false
   property var readCommand: null
+  // For tests: the listing of BlueZ's objects, and what is run to restart the
+  // shell.
+  property var listCommand: null
+  property var restartCommand: null
 
   readonly property var adapter: Bluetooth.defaultAdapter
   // The adapter and the value of the last disagreement, to see it twice.
@@ -72,7 +76,58 @@ Item {
     // The power-on that gets missed lands within a second of the announcement.
     settle.restart()
   }
-  Component.onCompleted: check()
+  Component.onCompleted: {
+    check()
+    lookForAdapter.restart()
+  }
+
+  // The second fault: a shell that started before BlueZ was on the bus never
+  // connects to it (Quickshell tries once), so it has no adapter for the whole
+  // session and the Bluetooth icon is not on the bar at all. Nothing inside
+  // the shell can connect it again; a restart of the shell does. When BlueZ
+  // lists an adapter and the shell has none on two looks three seconds apart,
+  // the shell is restarted, once per login.
+  property int adapterless: 0
+  readonly property string restartOnce: 'm="${XDG_RUNTIME_DIR:-/tmp}/taomarchy-bluetooth-true-state.restarted"; [ -e "$m" ] && exit 0; : > "$m"; exec omarchy-restart-shell'
+
+  function look() {
+    if (root.adapter) {
+      root.adapterless = 0
+      return
+    }
+    if (!lister.running) {
+      lister.command = root.listCommand || ["busctl", "--system", "tree", "--list", "org.bluez"]
+      lister.running = true
+    }
+  }
+
+  function listed(text) {
+    if (root.adapter || !/^\/org\/bluez\/hci\d+$/m.test(text)) {
+      root.adapterless = 0
+      return
+    }
+    root.adapterless += 1
+    if (root.adapterless < 2) {
+      lookForAdapter.restart()
+      return
+    }
+    root.adapterless = 0
+    console.log("bluetooth-true-state: BlueZ has an adapter and the shell has none" + (root.dryRun ? "; dry run, shell not restarted" : "; restarting the shell (once per login)"))
+    if (!root.dryRun) Quickshell.execDetached(root.restartCommand || ["sh", "-c", root.restartOnce])
+  }
+
+  Timer {
+    id: lookForAdapter
+    interval: 3000
+    onTriggered: root.look()
+  }
+
+  Process {
+    id: lister
+    stdout: StdioCollector {
+      onStreamFinished: root.listed(text)
+    }
+  }
 
   Connections {
     target: root.adapter
@@ -106,7 +161,9 @@ Item {
     command: ["gdbus", "monitor", "--system", "--dest", "org.bluez"]
     stdout: SplitParser {
       onRead: line => {
-        if (line.indexOf("org.bluez.Adapter1") < 0 || line.indexOf("Powered") < 0) return
+        if (line.indexOf("org.bluez.Adapter1") < 0) return
+        if (!root.adapter) lookForAdapter.restart()
+        if (line.indexOf("Powered") < 0) return
         recheck.interval = 300
         recheck.restart()
       }

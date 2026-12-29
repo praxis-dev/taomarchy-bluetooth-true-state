@@ -5,6 +5,9 @@ crossed-out icon in the bar, while Bluetooth is on and the headphones are
 playing. The switch stays wrong until the shell restarts. This tweak keeps the
 switch and the icon in step with the adapter.
 
+It also brings back a Bluetooth icon that is missing from the bar for a whole
+session: a shell that started before BlueZ never learns of any adapter.
+
 ## Install
 
 ```
@@ -41,6 +44,16 @@ own and copies of it.
 That write also reaches BlueZ, where it changes nothing: it carries the state
 BlueZ reported a moment before. The tweak never turns Bluetooth on or off by
 its own decision.
+
+## The missing icon
+
+Quickshell connects to BlueZ once, when the shell starts. At a login where the
+shell is up a moment before the Bluetooth service, that fails, and the shell
+has no adapter until it restarts: Omarchy's Bluetooth widget hides itself, so
+there is no icon and no switch. The service sees this as "BlueZ lists an
+adapter (`busctl tree`), the shell has none", on two looks three seconds
+apart, and restarts the shell with `omarchy-restart-shell`, at most once per
+login.
 
 Each correction is one line in the shell's log (`qs log`), starting with
 `bluetooth-true-state:`.
